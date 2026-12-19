@@ -6,6 +6,13 @@ All notable changes to pyrio are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Team logos from stat files.** Clients from 2.3.0 write `"Away Logo"` and `"Home Logo"`
+  into the stat file, as the HUD already has. `read_game` reads them into
+  `Game.away_logo` and `Game.home_logo` (`TeamName`), with `Game.logo(side)` as on
+  `HUDSnapshot`. They're `None` for older files, which record none.
+
 ### Changed
 
 - **`read_hud` reads the client version from the HUD file.** Clients from 2.3.0 write a
