@@ -17,7 +17,23 @@ Coordinates are field units with home plate at the origin (see :data:`Point`).
 from __future__ import annotations
 
 from ._boundary import area, boundary, boundary_crossing
+from ._catch_attempt import CatchAttempt, attempt_catch
 from ._catching import Catch, CatchKind, bobble_chance, catches_at, find_catch
+from ._fielder_actions import (
+    WALL_JUMP_FRAMES,
+    WALL_JUMP_RANGE,
+    Clamber,
+    Dive,
+    DiveKind,
+    DiveReach,
+    FielderJump,
+    WallJump,
+    clamber,
+    dive,
+    dive_reach,
+    fielder_jump,
+    wall_jump,
+)
 from ._fielders import (
     BASE_LOCATIONS,
     FIELDER_LOCKOUT_FRAMES,
@@ -37,8 +53,16 @@ __all__ = [
     "FIELDER_LOCKOUT_FRAMES",
     "FIELDER_START_LOCATIONS",
     "MOUND_LOCATION",
+    "WALL_JUMP_FRAMES",
+    "WALL_JUMP_RANGE",
     "Catch",
+    "CatchAttempt",
     "CatchKind",
+    "Clamber",
+    "Dive",
+    "DiveKind",
+    "DiveReach",
+    "FielderJump",
     "FielderReach",
     "Hazard",
     "HazardKind",
@@ -47,13 +71,19 @@ __all__ = [
     "Surface",
     "ThrowFlight",
     "Triangle",
+    "WallJump",
     "WallSegment",
     "area",
+    "attempt_catch",
     "bobble_chance",
     "boundary",
     "boundary_crossing",
     "catches_at",
+    "clamber",
     "clears_wall",
+    "dive",
+    "dive_reach",
+    "fielder_jump",
     "fielder_reach",
     "find_catch",
     "hazards",
@@ -64,5 +94,6 @@ __all__ = [
     "triangles",
     "wall_at",
     "wall_crossing",
+    "wall_jump",
     "walls",
 ]

@@ -38,6 +38,19 @@ All notable changes to pyrio are recorded here. The format follows
   - `bobble_chance(character, kind, ...)`: the game's chance of a bobble (`calculateBobble`),
     by character class and catch kind, higher for a hard hit, doubled for the pitcher on a hard
     hit, and none with Super Catch. `CatchKind` names the kinds of catch.
+- The moves behind a catch, frame by frame, from the same code in mssb-dtk, in `pyrio.geometry`:
+  - `fielder_jump(character)`: a `FielderJump` with the feet's height on each frame, how high
+    and how wide it catches, and how far it drifts (0.075 a frame at any running speed).
+  - `dive_reach(character, frames)` and `dive(...)`: how far away a ball can be when A is
+    pressed that many frames early, and what a press does (`DiveKind`: a catch, a running
+    catch or a miss). Sliding Catch dives up to 60 frames early instead of 45 and counts the
+    run-up 1.2 times.
+  - `wall_jump(...)` and `clamber(...)`: when each starts, its path up the wall and the ball it
+    can reach, with `WALL_JUMP_RANGE` and `WALL_JUMP_FRAMES`.
+  - `attempt_catch(stadium, trajectory, character, position)`: the best a player could do on a
+    ball, played out from contact in that park, walls included: a `CatchAttempt` with the kind of
+    catch, the frame A is pressed, the fielder's path, and how far short a miss was. Unlike
+    `find_catch` it includes wall jumps and clambers. Hazards aren't included.
 - Throws: `CharacterAttributes.throw_speed`, a normal throw's speed per frame from
   `throwing_power` (the game's `throwSpeedArray`), and `pyrio.geometry.throw_flight(thrower,
   receiver, start, target)`, a port of the game's throw setup (`initializeThrowAngle_Speed_Length`):

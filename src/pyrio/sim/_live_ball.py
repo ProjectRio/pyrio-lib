@@ -37,14 +37,23 @@ import math
 import random
 from dataclasses import dataclass
 from enum import Enum
-from functools import cache
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .._codes import Stadium
 from .._float32 import f32 as _f32
 from ..geometry import HazardKind, physics
 from ..geometry._files import shared_park_sheet
-from ..geometry._mesh import FOUL_BIT, MeshTriangle, Surface, mesh_triangles
+from ..geometry._mesh import FOUL_BIT, MeshTriangle, Surface
+from ..geometry._raycast import (
+    RayHit,
+    TriangleSet,
+    Vec,
+    cross,
+    dot,
+    park_triangles,
+    sub,
+    to_mesh,
+)
 from ._hit import Mod
 from ._physics import GRAVITY_PER_FRAME_SQUARED, VELOCITY_KEPT_PER_FRAME
 
@@ -339,101 +348,12 @@ _SWEEPING_STADIUMS = frozenset({Stadium.WARIO_PALACE, Stadium.YOSHI_PARK, Stadiu
 
 _IN_AIR, _LANDED = 0, 1
 
-_Vec: TypeAlias = tuple[float, float, float]
-_Hit: TypeAlias = tuple[float, _Vec, _Vec, int]
-"""A ray-cast hit: (fraction along the ray, point, unit normal, collision tag)."""
-
 
 def _name(kind: int) -> str:
     return _SURFACE_NAMES.get(kind, hex(kind))
 
 
-# --- vectors -------------------------------------------------------------------
-
-
-def _sub(a: Sequence[float], b: Sequence[float]) -> _Vec:
-    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def _dot(a: Sequence[float], b: Sequence[float]) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross(a: Sequence[float], b: Sequence[float]) -> _Vec:
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def _to_mesh(p: Sequence[float], lift: float = 0.0) -> _Vec:
-    """Field space to mesh space (Y down), optionally lowered by the ball's radius."""
-    return (p[0], -(p[1] - lift), p[2])
-
-
 # --- meshes --------------------------------------------------------------------
-
-
-class _TriangleSet:
-    """Triangles in mesh space on a coarse XZ grid, with the game's segment test.
-
-    ``checkTriangleCollisions`` is one-sided: a triangle only stops a segment
-    coming at its front, the side ``(v1 - v0) x (v2 - v0)`` points to.
-    """
-
-    CELL = 10.0
-
-    def __init__(self, triangles: Iterable[MeshTriangle]) -> None:
-        self.triangles: list[tuple[_Vec, _Vec, _Vec, _Vec, int]] = []
-        self.grid: dict[tuple[int, int], list[int]] = {}
-        for v0, v1, v2, tag in triangles:
-            n = _cross(_sub(v1, v0), _sub(v2, v0))
-            if _dot(n, n) < 1e-18:
-                continue
-            index = len(self.triangles)
-            self.triangles.append((v0, v1, v2, n, tag))
-            x0, x1 = min(v0[0], v1[0], v2[0]), max(v0[0], v1[0], v2[0])
-            z0, z1 = min(v0[2], v1[2], v2[2]), max(v0[2], v1[2], v2[2])
-            for ix in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
-                for iz in range(math.floor(z0 / self.CELL), math.floor(z1 / self.CELL) + 1):
-                    self.grid.setdefault((ix, iz), []).append(index)
-
-    def ray_cast(self, src: _Vec, dst: _Vec, best: float = 1.0) -> _Hit | None:
-        """The nearest front-facing hit along ``src -> dst`` (mesh space), or None."""
-        d = _sub(dst, src)
-        x0, x1 = min(src[0], dst[0]), max(src[0], dst[0])
-        z0, z1 = min(src[2], dst[2]), max(src[2], dst[2])
-        seen: set[int] = set()
-        found: _Hit | None = None
-        for ix in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
-            for iz in range(math.floor(z0 / self.CELL), math.floor(z1 / self.CELL) + 1):
-                for index in self.grid.get((ix, iz), ()):
-                    if index in seen:
-                        continue
-                    seen.add(index)
-                    v0, v1, v2, n, tag = self.triangles[index]
-                    denominator = _dot(n, d)
-                    if denominator >= 0.0:
-                        continue  # a back face, or parallel
-                    t = _dot(n, _sub(v0, src)) / denominator
-                    if t < 0.0 or t >= best:
-                        continue
-                    p = (src[0] + d[0] * t, src[1] + d[1] * t, src[2] + d[2] * t)
-                    # inside: the three edge functions all agree with the normal
-                    eps = -1e-7 * _dot(n, n)
-                    if (
-                        _dot(_cross(_sub(v1, v0), _sub(p, v0)), n) < eps
-                        or _dot(_cross(_sub(v2, v1), _sub(p, v1)), n) < eps
-                        or _dot(_cross(_sub(v0, v2), _sub(p, v2)), n) < eps
-                    ):
-                        continue
-                    best = t
-                    length = math.sqrt(_dot(n, n))
-                    found = (t, p, (n[0] / length, n[1] / length, n[2] / length), tag)
-        return found
-
-
-@cache
-def _park_triangles(stadium: Stadium) -> _TriangleSet:
-    """The stadium's own collision mesh, indexed once and shared (read-only)."""
-    return _TriangleSet(mesh_triangles(stadium))
 
 
 def _placed_triangles(
@@ -471,13 +391,13 @@ class _Hazard:
         self.location: list[float] = list(spec["pos"])
         self.play = play
         self.mesh: dict[str, Any] | None = _hazard_meshes(sheet).get(spec.get("mesh") or "")
-        self.triangles: _TriangleSet | None = None
+        self.triangles: TriangleSet | None = None
         self.spent = False
         self.rebuild()
 
     def rebuild(self) -> None:
         self.triangles = (
-            _TriangleSet(_placed_triangles(self.mesh, self.location, self.spec.get("yaw", 0)))
+            TriangleSet(_placed_triangles(self.mesh, self.location, self.spec.get("yaw", 0)))
             if self.mesh
             else None
         )
@@ -838,8 +758,8 @@ class _Chomp(_Hazard):
             self.rebuild()
             if not self.bitten:
                 c = (self.location[0], self.location[1] + bite["centerY"], self.location[2])
-                off = _sub(ball.location, c)
-                d = math.sqrt(_dot(off, off))
+                off = sub(ball.location, c)
+                d = math.sqrt(dot(off, off))
                 if d < bite["radius"]:
                     u = (off[0] / d, off[1] / d, off[2] / d) if d > 1e-6 else (0.0, 1.0, 0.0)
                     ball.location[:] = [c[i] + u[i] * bite["radius"] for i in range(3)]
@@ -904,7 +824,7 @@ class _Ball:
         self.rolling = False
         self.ground_frames = 0  # framesOnGroundUntilPickedUp
         self.holder: _Hazard | None = None  # the hazard holding the ball (plant, tornado)
-        self.recent: list[_Vec] = []  # recent locations, newest first (pastCoordinates)
+        self.recent: list[Vec] = []  # recent locations, newest first (pastCoordinates)
 
     def capture(self, hazard: _Hazard) -> None:
         self.holder = hazard
@@ -934,7 +854,7 @@ class _LiveBall:
         self.ground_y = surface.ground_height
         self.floor_clamp = surface.has_flat_floor
         self.stadium = stadium
-        self.park = _park_triangles(stadium)
+        self.park = park_triangles(stadium)
         self.hazards: list[_Hazard] = []
         if options.hazards:
             for spec in sheet["hazards"]:
@@ -972,13 +892,13 @@ class _LiveBall:
 
     def _cast(
         self,
-        src: _Vec,
-        dst: _Vec,
-        hazard_segment: tuple[_Vec, _Vec] | None = None,
-    ) -> tuple[_Hit | None, _Hazard | None]:
+        src: Vec,
+        dst: Vec,
+        hazard_segment: tuple[Vec, Vec] | None = None,
+    ) -> tuple[RayHit | None, _Hazard | None]:
         """checkCollision: a hazard hit wins outright; the park is only tested
         when no hazard was hit."""
-        best: _Hit | None = None
+        best: RayHit | None = None
         owner: _Hazard | None = None
         segment = hazard_segment if hazard_segment is not None else (src, dst)
         for hazard in self.hazards:
@@ -1014,10 +934,10 @@ class _LiveBall:
         # decompile swaps the ends). For the first four frames the game starts
         # from the pitch's path; no hazard there is within reach of home, so
         # this frame's movement serves.
-        src, dst = _to_mesh(b.previous, gy), _to_mesh(b.location, gy)
+        src, dst = to_mesh(b.previous, gy), to_mesh(b.location, gy)
         hazard_segment = None
         if self.stadium in _SWEEPING_STADIUMS and len(b.recent) >= 5:
-            hazard_segment = (_to_mesh(b.recent[4]), _to_mesh(b.location))
+            hazard_segment = (to_mesh(b.recent[4]), to_mesh(b.location))
         hit, hazard = self._cast(src, dst, hazard_segment)
         if not hit:
             self._check_dead()
@@ -1034,9 +954,9 @@ class _LiveBall:
         b.location[:] = [point[0] + n[0] * off, -(point[1] + n[1] * off), point[2] + n[2] * off]
         mirrored = (b.velocity[0], -b.velocity[1], b.velocity[2])
         axis = (1.0, 0.0, 0.0) if abs(n[0]) < 0.5 else (0.0, 1.0, 0.0)
-        p1 = _cross(n, axis)
-        p2 = _cross(n, p1)
-        vn, v1, v2 = -_dot(mirrored, n), _dot(mirrored, p1), _dot(mirrored, p2)
+        p1 = cross(n, axis)
+        p2 = cross(n, p1)
+        vn, v1, v2 = -dot(mirrored, n), dot(mirrored, p1), dot(mirrored, p2)
         b.velocity[:] = [
             n[0] * vn + p1[0] * v1 + p2[0] * v2,
             -(n[1] * vn + p1[1] * v1 + p2[1] * v2),
@@ -1072,7 +992,7 @@ class _LiveBall:
             b.velocity[2] *= keep
             # finish the frame along the new velocity, unless something is in the way
             end = [b.location[i] + b.velocity[i] * fraction for i in range(3)]
-            if not self._cast(_to_mesh(b.location, gy), _to_mesh(end, gy))[0]:
+            if not self._cast(to_mesh(b.location, gy), to_mesh(end, gy))[0]:
                 b.location[:] = end
             b.ground_frames = min(b.ground_frames + 1, 255)
         else:
