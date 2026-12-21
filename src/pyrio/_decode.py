@@ -409,6 +409,8 @@ def read_game(source: Source) -> Game:
         home=home,
         events=events,
         result=_result(root, away.score, home.score, innings_selected, innings_played, events),
+        away_logo=root.maybe_coded("Away Logo", TeamName),
+        home_logo=root.maybe_coded("Home Logo", TeamName),
     )
 
 

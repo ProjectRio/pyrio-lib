@@ -698,10 +698,19 @@ class Game:
     home: Team
     events: tuple[Event, ...]
     result: GameResult
+    away_logo: TeamName | None = None
+    """The team name the away side plays under, as the file reports it (from Rio 2.3.0;
+    ``None`` before)."""
+    home_logo: TeamName | None = None
+    """The team name the home side plays under (from Rio 2.3.0; ``None`` before)."""
 
     def team(self, side: Side) -> Team:
         """The team on one side."""
         return self.away if side is Side.AWAY else self.home
+
+    def logo(self, side: Side) -> TeamName | None:
+        """The team name one side plays under, as the file reports it (from Rio 2.3.0)."""
+        return self.away_logo if side is Side.AWAY else self.home_logo
 
     @property
     def half_innings(self) -> tuple[HalfInning, ...]:

@@ -33,6 +33,7 @@ from pyrio import (
     Stadium,
     StatFileError,
     SwingType,
+    TeamName,
     Version,
     read_game,
     read_hud,
@@ -587,6 +588,24 @@ def test_bad_values_are_stat_file_errors():
 
 def test_stat_file_error_is_a_value_error():
     assert issubclass(StatFileError, ValueError)
+
+
+def test_stat_file_logos():
+    """Clients from 2.3.0 write each side's logo into the stat file, as the HUD has."""
+    encoded, decoded = load(V2_2_0), load(V2_2_0_DECODED)
+    encoded |= {"Away Logo": 0x28, "Home Logo": 0x0}
+    decoded |= {"Away Logo": "Bowser Monsters", "Home Logo": "Mario Sunshines"}
+    game = read_game(encoded)
+    from_decoded = read_game(decoded)
+    assert (game.away_logo, game.home_logo) == (from_decoded.away_logo, from_decoded.home_logo)
+    assert game.away_logo is TeamName.BOWSER_MONSTERS
+    assert game.logo(Side.HOME) is game.home_logo is TeamName(0x0)
+
+
+def test_stat_file_before_logos_has_none():
+    game = read_game(V2_2_0)
+    assert game.away_logo is None
+    assert game.logo(Side.HOME) is None
 
 
 # --- HUD files --------------------------------------------------------------------------------
