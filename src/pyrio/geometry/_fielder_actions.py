@@ -6,8 +6,10 @@ is by then, and give the path the game moves them along. From mssb-dtk
 ``fielder.c``: ``startFielderJump`` and ``jumpSetPosAndVelo``, ``divingCatch``
 and ``calculateMinDiveDistAndEndingCoords``, ``wallJumpInitialization`` and
 ``fielderMovement_VelocityDuringCatchAnimations``, ``clamberInitialization``,
-``setClamberPos``, ``clamberJumpOffWall`` and ``clamberCheckCatch``. The
-constants are ``jumpArray``, ``slidingCatchArray``, ``slidingCatchMultipliers``,
+``setClamberPos``, ``clamberJumpOffWall`` and ``clamberCheckCatch``;
+``mag_BirdoSlidingCatchSetCoordinates`` for Suction and Magical Catch; and
+``setFielderVelocity_someSituation`` for running with the ball. The constants
+are ``jumpArray``, ``slidingCatchArray``, ``slidingCatchMultipliers``,
 ``fielderActionConstants`` and ``specialFielderActionConstants``
 (``gameplay_tables.c``).
 
@@ -19,8 +21,12 @@ Paths have one point per frame: ``path[0]`` is where the fielder is at the
 press and ``path[n]`` where they are after ``n`` frames, ``y`` being how high
 their feet are.
 
-Not modelled: other fielders and hazards in the way, terrain no ball can be
-caught on, and Suction, Tongue Catch and Magical Catch.
+Tongue Catch is a dive like any other, only drawn differently: what it's worth
+is Yoshi's long ``dive_range``. Suction and Magical Catch have the reach of the
+same dive but bring the ball to the fielder, who doesn't move.
+
+Not modelled: other fielders and hazards in the way, and terrain no ball can be
+caught on.
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ __all__ = [
     "DiveReach",
     "FielderJump",
     "WallJump",
+    "carry_path",
     "clamber",
     "dive",
     "dive_reach",
@@ -73,11 +80,27 @@ _RIGHT_ANGLE_UNITS = 1024  # the game's angles: 4096 to a turn
 # far past the catch range a dive is still made and missed.
 _DIVE_FRAMES = ((45, 6, 25), (60, 6, 25))
 _DIVE_RUN = (1.0, 1.2)
+
+# Suction and Magical Catch (specialFielderActionConstants): how many frames
+# before the ball would get there they take hold of it, in a dive and in a
+# running catch, and how long Magical Catch then takes to bring it in.
+_HOLD_DIVE_FRAMES = 10
+_HOLD_RUNNING_FRAMES = 5
+_MAGICAL_FRAMES = 45
+# Where Magical Catch brings the ball, along the ground and up
+# (FielderHitboxConsts._08 and infieldDiveHeight, the same for every Magikoopa;
+# airOrFastRadius for a running catch, whose height is read off the animation).
+_MAGICAL_DIVE_HAND = (0.8, 0.3)
+_MAGICAL_RUNNING_HAND = 1.2
+
+# ballDashEffect_1_5: moveFielder applies it to the speed twice over.
+_BALL_DASH = 1.5 * 1.5
+_HOLDER_DELAY = 6  # ballHolderMoveDelayFrames
+_ACCELERATION_FRAMES = 15
 _DIVE_MISS_MARGIN = 5.0
 _RUNNING_CATCH_MAX_FRAME = 30  # diveMaxFrame
 _RUNNING_CATCH_MIN_FRAME = 6  # diveMinFrame
 _RUNNING_CATCH_MIN_SPEED = 0.07
-_ACCELERATION_FRAMES = 15  # maxAccLength_ConstF
 _TURN_KEEPS_SPEED = 0x2A8  # turn further than this to dive and the run-up starts from nothing
 _DIVE_FACING = 0x100  # a low ball must be this close to the fielder's angle from home
 _DIVE_BEHIND = 15.0  # and no further past the fielder than this
@@ -318,9 +341,17 @@ class Dive:
     frames: int
     """Frames from the press to the catch, or to the end of a dive that misses."""
     path: tuple[Point, ...]
-    """The fielder's body, which stops short of the ball by the dive's range."""
+    """The fielder's body, which stops short of the ball by the dive's range. With
+    Suction or Magical Catch it stays where it was."""
     ball: Point | None
     """Where the ball is caught; None on a miss."""
+    held_from: int | None = None
+    """With Suction or Magical Catch, how many frames after the press the ball
+    stops and starts coming to the fielder. None for any other catch."""
+    held_path: tuple[Point, ...] = ()
+    """The ball on each frame from ``held_from`` to the catch. Suction's end (the
+    mouth) and a Magical running catch's (the hand) are read off the animation
+    in the game, so here their height is a guess."""
 
 
 def _slide(start: Point, end: tuple[float, float], frames: int) -> tuple[Point, ...]:
@@ -360,6 +391,11 @@ def dive(
     Close enough to run to, the catch is a running one. Just out of range, the
     fielder dives and misses. Further than that they don't dive at all, unless
     they're sprinting: a sprinting fielder's press is always at least a dive.
+
+    With Suction, in a dive, or Magical Catch the fielder stays put, though the
+    reach counts the running they'd have done. The ball stops 10 frames before
+    it would have been caught (5 for a running catch) and comes to them: in
+    those 10 frames, or in 45 for a Magical Catch dive.
     """
     landing = len(trajectory) - 1
     if not 0 <= frame <= landing:
@@ -390,7 +426,41 @@ def dive(
         t = max((distance - short_by) / distance, 0.05) if distance else 0.0
         return _slide(location, (x + dx * t, z + dz * t), frames)
 
+    suction = Ability.SUCTION in attributes.abilities
+    magical = Ability.MAGICAL_CATCH in attributes.abilities
+
+    def brought(kind: DiveKind, n: int, hand: float, height: float, lead: int, last: int) -> Dive:
+        """The ball stopped ``lead`` frames out and brought in over ``last``."""
+        held = max(n - lead, 0)
+        point = ball(held)
+        toward = _unit((ball(n)[0] - x, ball(n)[2] - z)) or (0.0, 0.0)
+        end = (x + toward[0] * hand, height, z + toward[1] * hand)
+        path = tuple(
+            (
+                point[0] + (end[0] - point[0]) * k / last,
+                point[1] + (end[1] - point[1]) * k / last,
+                point[2] + (end[2] - point[2]) * k / last,
+            )
+            for k in range(last + 1)
+        )
+        return Dive(
+            character=character,
+            kind=kind,
+            frames=held + last,
+            path=((x, 0.0, z),) * (held + last + 1),
+            ball=end,
+            held_from=held,
+            held_path=path,
+        )
+
     def caught(n: int) -> Dive:
+        if magical:
+            hand, height = _MAGICAL_DIVE_HAND
+            return brought(DiveKind.CATCH, n, hand, height, _HOLD_DIVE_FRAMES, _MAGICAL_FRAMES)
+        if suction:
+            mouth = attributes.catch_height / 2
+            lead = min(n, _HOLD_DIVE_FRAMES)
+            return brought(DiveKind.CATCH, n, 0.0, mouth, lead, lead)
         return Dive(
             character=character,
             kind=DiveKind.CATCH,
@@ -400,6 +470,10 @@ def dive(
         )
 
     def running(n: int) -> Dive:
+        if magical:
+            hand, height = _MAGICAL_RUNNING_HAND, attributes.catch_height / 2
+            lead = min(n, _HOLD_RUNNING_FRAMES)
+            return brought(DiveKind.RUNNING, n, hand, height, lead, lead)
         # diveStartOffset, by weight: how far short of the ball the body stops
         offset = (0.3, 0.5, 0.6, 0.7, 0.8)[attributes.weight]
         return Dive(
@@ -420,6 +494,14 @@ def dive(
             toward = heading
         if toward is None:
             return None
+        if suction or magical:
+            return Dive(
+                character=character,
+                kind=DiveKind.MISS,
+                frames=n,
+                path=((x, 0.0, z),) * (n + 1),
+                ball=None,
+            )
         still_moving = heading is not None and (
             _angle_between(_angle(*toward), _angle(*heading)) <= _TURN_KEEPS_SPEED
         )
@@ -827,3 +909,31 @@ def clamber(
             attributes.catch_height + CLAMBER_ABOVE_HEAD,
         ),
     )
+
+
+# --- running with the ball -----------------------------------------------------
+
+
+def carry_path(
+    character: Character, start: Point, target: Point, *, is_superstar: bool = False
+) -> tuple[Point, ...]:
+    """The fielder on each frame of running the ball from ``start`` to ``target``.
+
+    A fielder with the ball stands still for the first 6 frames the stick is
+    held, then speeds up to jogging speed over 15, and can't sprint. Ball Dash
+    makes that 2.25 times as fast: the game multiplies by 1.5 once in
+    ``setFielderVelocity_someSituation`` and again in the code that calls it.
+    """
+    attributes = _attributes(character, is_superstar)
+    jogging = attributes.jogging_speed
+    dash = _BALL_DASH if Ability.BALL_DASH in attributes.abilities else 1.0
+    dx, dz = target[0] - start[0], target[2] - start[2]
+    distance = math.hypot(dx, dz)
+    path = [start] * (_HOLDER_DELAY + 1)
+    covered = speed = 0.0
+    while covered < distance:
+        speed = min(speed + jogging / _ACCELERATION_FRAMES, jogging) * dash
+        covered = min(covered + speed, distance)
+        t = covered / distance
+        path.append((start[0] + dx * t, start[1], start[2] + dz * t))
+    return tuple(path)

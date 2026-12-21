@@ -174,6 +174,8 @@ GEOMETRY = [
     "StadiumPhysics",
     "Surface",
     "ThrowFlight",
+    "ThrowPath",
+    "ThrowRelease",
     "Triangle",
     "WALL_JUMP_FRAMES",
     "WALL_JUMP_RANGE",
@@ -184,6 +186,7 @@ GEOMETRY = [
     "bobble_chance",
     "boundary",
     "boundary_crossing",
+    "carry_path",
     "catches_at",
     "clamber",
     "clears_wall",
@@ -197,11 +200,15 @@ GEOMETRY = [
     "park_sheet",
     "physics",
     "throw_flight",
+    "throw_path",
+    "throw_release",
+    "throw_speed_type",
     "triangles",
     "wall_at",
     "wall_crossing",
     "wall_jump",
     "walls",
+    "wide_throw_target",
 ]
 
 

@@ -59,6 +59,19 @@ All notable changes to pyrio are recorded here. The format follows
   the frames the throw takes. `speed_type` picks the game's softer throws (eased, lobbed,
   tossed) too. Every throw in a sweep of plays traced in the game with Bullpen matched in speed,
   angle and frames; `tests/fixtures/bullpen_throws.json` keeps a sample of them as a test.
+- What happens to a throw after `throw_flight` sets it up: `throw_path(stadium, flight, start,
+  target)`, a `ThrowPath` with the ball on each frame, bounces and roll included;
+  `throw_release(...)`, how long the wind-up and the animation take (Quick Throw has no wind-up,
+  and throws over 45, or 35 from the outfield, use a much slower animation);
+  `throw_speed_type(...)`, which throw the game picks; and `wide_throw_target(...)`, where a
+  bad-chemistry throw goes.
+- `throw_flight` takes `is_in_hand`, for a flick made with the ball already held, which the game
+  aims with too little gravity, and `is_steal`, the catcher's faster one. A throw home that
+  falls 14 to 20 short from straightaway center is aimed a little higher, as the game does.
+- Suction and Magical Catch in `dive` and `attempt_catch`: the fielder doesn't move and the ball
+  comes to them (`Dive.held_from`, `Dive.held_path`, `CatchAttempt.ball_path`).
+- `carry_path(character, start, target)`: running with the ball. Ball Dash is 2.25 times jogging
+  speed, because the game applies its 1.5 twice.
 
 ### Fixed
 

@@ -58,6 +58,9 @@ class CatchAttempt:
     """When A is pressed; None for a standing catch or a miss."""
     ball: Point
     """Where the ball is on ``frame``."""
+    ball_path: tuple[Point, ...]
+    """Where the ball is each frame from contact to ``frame``. It leaves the
+    flight when Suction or Magical Catch takes hold of it."""
     path: tuple[Point, ...]
     """Where the fielder is each frame from contact, ``y`` being how high their feet are."""
     shortfall: float
@@ -113,15 +116,21 @@ def attempt_catch(
         return [toward(point, min(run[n], stop)) for n in range(frames + 1)]
 
     def result(
-        kind: CatchKind, frame: int, press: int | None, path: Sequence[Point]
+        kind: CatchKind,
+        frame: int,
+        press: int | None,
+        path: Sequence[Point],
+        ball_path: Sequence[Point] | None = None,
     ) -> CatchAttempt:
+        ball_path = ball_path or trajectory[: frame + 1]
         return CatchAttempt(
             character=character,
             position=position,
             kind=kind,
             frame=frame,
             press_frame=press,
-            ball=trajectory[min(frame, landing)],
+            ball=ball_path[-1],
+            ball_path=tuple(ball_path),
             path=tuple(path),
             shortfall=0.0,
             is_overhead=False,
@@ -159,11 +168,17 @@ def attempt_catch(
                 sprint=max(speed / attributes.jogging_speed, 1.0),
                 is_superstar=is_superstar,
             )
-            if tried is None or tried.kind is DiveKind.MISS or press + tried.frames > end:
+            if tried is None or tried.kind is DiveKind.MISS:
+                continue
+            held = tried.held_from
+            if press + (tried.frames if held is None else held) > end:
                 continue
             kind = CatchKind.DIVE if tried.kind is DiveKind.CATCH else CatchKind.RUNNING
             path = running_path(point, press) + list(tried.path[1:])
-            return result(kind, press + tried.frames, press, path)
+            flight = None
+            if held is not None:
+                flight = [*trajectory[: press + held], *tried.held_path]
+            return result(kind, press + tried.frames, press, path, flight)
 
     for target in jumps:
         point = trajectory[target]
@@ -249,6 +264,7 @@ def attempt_catch(
         frame=frame,
         press_frame=None,
         ball=trajectory[frame],
+        ball_path=tuple(trajectory[: frame + 1]),
         path=tuple(running_path(trajectory[frame], frame)),
         shortfall=max(shortfall, 0.0),
         is_overhead=is_overhead,
