@@ -19,6 +19,7 @@ runs that touch it are counted as departures, listed, and not failed:
 
   thwomp   thwomp_slamControl's disarm, re-slam and still frame at the top
            (pyrio.sim._live_ball._Thwomp)
+  chomp    sleep and wake, sight cone, landing-only launch from stalking, bite
 
 Usage:
     python tools/check_live_ball_parity.py [path/to/RioVisualizer] [--seeds=N] [--ref=REV]
@@ -162,7 +163,7 @@ def normalised(result: dict[str, Any]) -> dict[str, Any]:
 
 
 # Hazard kinds whose behaviour the port changed on purpose (see the docstring).
-_DEPARTURES = frozenset({"thwomp"})
+_DEPARTURES = frozenset({"thwomp", "chomp"})
 
 
 def departs(*results: dict[str, Any]) -> bool:

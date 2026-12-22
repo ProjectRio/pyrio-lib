@@ -134,6 +134,7 @@ class ContactRecord:
         *,
         hazards: bool | None = None,
         seed: int | None = None,
+        chomp_sleep: tuple[bool, bool] | None = None,
         max_frames: int = 1500,
         roll_frames: int = 420,
     ) -> LiveBallResult:
@@ -159,13 +160,20 @@ class ContactRecord:
             hazards = Mod.HAZARDS_OFF not in self.hit.inputs.mods
         contact, fielding = self.contact, self.event.fielding
         if self.caught:
-            return play_out(self.hit, hazards=hazards, caught_at=contact.landing_location)
+            return play_out(
+                self.hit,
+                seed=seed,
+                hazards=hazards,
+                chomp_sleep=chomp_sleep,
+                caught_at=contact.landing_location,
+            )
         stop_at = None if fielding is None else (fielding.location[0], fielding.location[2])
 
         def attempt(dice: int | None) -> LiveBallResult:
             return play_out(
                 self.hit,
                 seed=dice,
+                chomp_sleep=chomp_sleep,
                 hazards=hazards,
                 max_frames=max_frames,
                 roll_frames=roll_frames,

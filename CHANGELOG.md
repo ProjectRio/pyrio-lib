@@ -4,6 +4,17 @@ All notable changes to pyrio are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and pyrio uses
 [semantic versioning](https://semver.org/) from 1.0.0 on.
 
+## Unreleased
+
+### Changed
+
+- Wario Palace Chomps now track low balls, re-aim on landing and lunge once
+  per play. Their sleep state is seeded separately from the tornado. A ball
+  strike wakes a sleeping Chomp. Optional `fielder_paths` enable the proximity
+  check. Pass the previous result's `chomp_sleep` to the next play in the same
+  half-inning. Replays can now include `sleep`, `wake`, `stalk` and `disengage`
+  events. Corrected head scale and bite timing can change a ball's path.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

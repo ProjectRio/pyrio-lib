@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from pyrio import Character, Hand, PitchType, Stadium, SwingType
+from pyrio import Character, Hand, PitchType, Position, Stadium, SwingType
 from pyrio.geometry import clears_wall, wall_at
 from pyrio.sim import (
     HitInputs,
@@ -238,3 +238,98 @@ def test_a_catch_cuts_the_flight_at_the_glove():
     assert played.trajectory == hit.trajectory[:41]
     assert played.land_frame is None
     assert [e.kind for e in played.events] == [LiveBallEventKind.OUTCOME]
+
+
+def _chomp_steps(points: list[tuple[float, float, float]]) -> list[tuple[int, str | None]]:
+    play = play_out_flight(
+        Stadium.WARIO_PALACE, [points[0], *points, points[-1], points[-1]], max_frames=len(points)
+    )
+    return [(e.frame, e.result) for e in play.events if e.hazard == "chomp-0"]
+
+
+def test_chomp_awake_tracks_outside_range_before_starting_a_hop():
+    # Initially faces -X. The second sample is outside the initial cone
+    # but within 60 degrees of the first sample, which was over 21.25 m away.
+    far = (37.0, 4.5, 56.0)
+    near = (53.0, 4.5, 51.0)
+    assert _chomp_steps([near]) == []
+    assert _chomp_steps([far, near]) == [(2, "lunge")]
+    assert _chomp_steps([(37.0, 10.01, 56.0), near]) == []
+
+
+def test_chomp_height_and_three_dimensional_awake_thresholds():
+    assert _chomp_steps([(42.5, 4.5, 40.0)]) == [(1, "lunge")]
+    assert _chomp_steps([(42.5, 4.6, 40.0)]) == [(1, "stalk")]
+    assert _chomp_steps([(33.75, 4.5, 40.0)]) == [(1, "stalk")]
+    assert _chomp_steps([(33.74, 4.5, 40.0)]) == []
+    assert _chomp_steps([(45.0, 10.0, 40.0)]) == [(1, "lunge")]
+    assert _chomp_steps([(45.0, 10.01, 40.0)]) == []
+
+
+def test_chomp_stalk_rechecks_horizontal_range_only_on_landing():
+    outer = (36.0, 4.5, 40.0)
+    inner = (42.5, 10.0, 40.0)
+    assert _chomp_steps([outer] + [inner] * 22) == [(1, "stalk"), (23, "lunge")]
+    # A high ball at the first landing costs another full hop.
+    assert _chomp_steps([outer] + [inner] * 21 + [(42.5, 11.0, 40.0)] + [inner] * 22) == [
+        (1, "stalk"),
+        (45, "lunge"),
+    ]
+    assert _chomp_steps([outer] + [inner] * 21 + [(33.0, 4.5, 40.0), inner]) == [
+        (1, "stalk"),
+        (23, "disengage"),
+        (24, "stalk"),  # back to the three-dimensional awake test
+    ]
+
+
+def test_chomp_setup_and_carry_through_a_catch():
+    path = [(0.0, 1.0, 0.0), (1.0, 1.0, 1.0)]
+    a = play_out_flight(Stadium.WARIO_PALACE, path, seed=9, caught_at=path[1])
+    assert a.chomp_sleep == (True, True)
+    assert [e.frame for e in a.events] == [0, 0, 1]
+    assert a.events[-1].outcome is LiveBallOutcome.CAUGHT
+    b = play_out_flight(Stadium.WARIO_PALACE, path, seed=1, chomp_sleep=a.chomp_sleep, max_frames=1)
+    assert b.chomp_sleep == a.chomp_sleep
+    assert play_out_flight(Stadium.WARIO_PALACE, path, seed=1, max_frames=1).chomp_sleep == (
+        False,
+        False,
+    )
+    assert not any(
+        e.hazard for e in play_out_flight(Stadium.WARIO_PALACE, path, seed=9, hazards=False).events
+    )
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_sleeping_chomp_ignores_range_and_wakes_on_contact(side: int):
+    path = [(side * (42 + f * 0.25), 4.5, 40.0) for f in range(70)]
+    play = play_out_flight(Stadium.WARIO_PALACE, path, chomp_sleep=(True, True), max_frames=50)
+    assert play.chomp_sleep == (side < 0, side > 0)
+    hit = next(e for e in play.events if e.surface == "chain chomp")
+    assert [(e.frame, e.result) for e in play.events if e.result and e.frame] == [
+        (hit.frame, "wake")
+    ]
+    assert 34 <= hit.frame <= 36
+
+
+@pytest.mark.parametrize(
+    ("side", "eligible"), [(1, Position.RIGHT_FIELD), (-1, Position.LEFT_FIELD)]
+)
+def test_sleeping_chomp_proximity_roll_and_wake_hop(side: int, eligible: Position):
+    path = [(side * 45.0, 4.5, 40.0)] * 34
+    near = [(side * 42.49, 0.0, 40.0)] * 2 + [(side * 42.5, 0.0, 40.0)] * 32
+
+    def play(seed: int, position: Position):
+        result = play_out_flight(
+            Stadium.WARIO_PALACE,
+            path,
+            seed=seed,
+            chomp_sleep=(True, True),
+            fielder_paths={position: near},
+            max_frames=31,
+        )
+        return [(e.frame, e.result) for e in result.events if e.frame and e.result]
+
+    assert play(0, eligible) == []  # failed first roll, standing nearby cannot reroll
+    assert play(1, Position.PITCHER) == []
+    # Enter on tick 2, land 27 ticks later, range check resumes the next tick.
+    assert play(1, eligible) == [(2, "wake"), (30, "lunge")]

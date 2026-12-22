@@ -15,9 +15,8 @@ Y-up, so Y flips at the mesh boundary.
 
 Ported from RioVisualizer's ``physics.py``, the original work, and held to it
 exactly by ``tools/check_live_ball_parity.py``, except where the decomp showed
-the original was off: the Thwomp follows thwomp_slamControl's disarm and
-re-slam, which the tool lists as departures. The constants and the order of
-operations are the decomp's; rewriting them to taste is how a port drifts.
+the original was off. The tool lists the Thwomp's disarm and re-slam and
+the Chomp's tracking and launch as departures.
 
 Exact: gravity, drag, ground bounce and roll, wall rebounds, the surface
 outcomes, the hazard rebounds, the Thwomp's slam, the tornado's orbit, the
@@ -28,7 +27,9 @@ by ``seed`` and marks the event ``is_assumed``. The same flight and seed
 always play out the same way: one of the outcomes the game could have
 produced, not a recording of it. Approximations, marked ``is_approximate``: a
 Piranha Plant's catch uses its lunge envelope rather than its animated mouth,
-and a Chain Chomp's lunge is a straight hop along its launch heading.
+and a Chomp stops interacting with the ball on its return. The sleep roll
+is seeded. Waking from a nearby fielder requires supplied paths. Possession
+and fielder knockouts are outside this flight.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from enum import Enum
 from functools import cache
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
 
-from .._codes import Stadium
+from .._codes import Position, Stadium
 from .._float32 import f32 as _f32
 from ..geometry import HazardKind, physics
 from ..geometry._files import park_sheet
@@ -49,7 +50,7 @@ from ._hit import Mod
 from ._physics import GRAVITY_PER_FRAME_SQUARED, VELOCITY_KEPT_PER_FRAME
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from ..geometry import Point
     from ._hit import HitResult
@@ -126,8 +127,8 @@ class LiveBallEvent:
 
     hazard_kind: HazardKind | None = None
     result: str | None = None
-    """What the hazard did: ``"slam"``, ``"land"``, ``"pop"``, ``"lunge"``, ``"bite"``,
-    ``"break"`` or ``"bounce"``."""
+    """What the hazard did: ``"slam"``, ``"land"``, ``"pop"``, ``"sleep"``, ``"wake"``,
+    ``"stalk"``, ``"disengage"``, ``"lunge"``, ``"bite"``, ``"break"`` or ``"bounce"``."""
 
     block: str | None = None
     """What a Peach Garden block turned out to be: ``"brick"``, ``"used"`` or ``"note"``."""
@@ -163,6 +164,18 @@ class LiveBallResult:
     land_frame: int | None
     """The frame the ball first came down, or None if it never did."""
 
+    @property
+    def chomp_sleep(self) -> tuple[bool, bool]:
+        """Sleep flags for the next play in this half-inning, right then left."""
+        sleeping: set[str] = set()
+        for event in self.events:
+            if event.hazard_kind is HazardKind.CHOMP and event.hazard:
+                if event.result == "sleep":
+                    sleeping.add(event.hazard)
+                elif event.result == "wake":
+                    sleeping.discard(event.hazard)
+        return ("chomp-0" in sleeping, "chomp-1" in sleeping)
+
 
 def play_out(
     hit: HitResult,
@@ -171,6 +184,8 @@ def play_out(
     hazards: bool | None = None,
     mystery_blocks: Literal["brick", "used", "note"] | None = None,
     star_plants: bool | None = None,
+    chomp_sleep: tuple[bool, bool] | None = None,
+    fielder_paths: Mapping[Position, Sequence[Point]] | None = None,
     max_frames: int = 1500,
     roll_frames: int = 420,
     stop_at: tuple[float, float] | None = None,
@@ -190,6 +205,12 @@ def play_out(
     ``HitInputs`` or :func:`simulate_contacts`).
     ``mystery_blocks`` forces what Peach Garden's "?" blocks are, and
     ``star_plants`` whether Yoshi Park's plants are star plants.
+    ``chomp_sleep`` sets the right and left Chomps' initial sleep states in
+    Wario Palace. Omit it to draw both from the seed. To carry a state
+    between plays, keep each sleeping Chomp asleep until a wake event and
+    roll again at the inning transition. Optional ``fielder_paths`` are
+    world positions per frame starting at contact, keyed by fielding
+    position. Only the Chomps' proximity wake check uses them.
 
     The play ends after ``max_frames``; or ``roll_frames`` after the ball
     lands; or when the landed ball reaches ``stop_at``, an ``(x, z)`` point
@@ -212,6 +233,8 @@ def play_out(
         hazards=hazards if hazards is not None else Mod.HAZARDS_OFF not in hit.inputs.mods,
         mystery_blocks=mystery_blocks,
         star_plants=star_plants,
+        chomp_sleep=chomp_sleep,
+        fielder_paths=fielder_paths,
         max_frames=max_frames,
         roll_frames=roll_frames,
         stop_at=stop_at,
@@ -228,6 +251,8 @@ def play_out_flight(
     hazards: bool = True,
     mystery_blocks: Literal["brick", "used", "note"] | None = None,
     star_plants: bool | None = None,
+    chomp_sleep: tuple[bool, bool] | None = None,
+    fielder_paths: Mapping[Position, Sequence[Point]] | None = None,
     max_frames: int = 1500,
     roll_frames: int = 420,
     stop_at: tuple[float, float] | None = None,
@@ -243,13 +268,22 @@ def play_out_flight(
     flight = [(p[0], p[1], p[2]) for p in trajectory]
     if not flight:
         raise ValueError("trajectory is empty; need at least the contact point")
+    if hazards and stadium is Stadium.WARIO_PALACE and chomp_sleep is None:
+        # sta_c2.c uses rand() for setup and rng() during play. Keep
+        # the initial rolls independent of tornado capture and release.
+        setup = random.Random(f"chomp:{seed}")
+        chomp_sleep = (setup.randrange(10) < 3, setup.randrange(10) < 3)
     if caught_at is not None:
-        return _caught(flight, caught_at)
+        return _caught(
+            flight, caught_at, chomp_sleep if hazards and stadium is Stadium.WARIO_PALACE else None
+        )
     options = _Options(
         seed=seed,
         hazards=hazards,
         mystery_blocks=mystery_blocks,
         star_plants=star_plants,
+        chomp_sleep=chomp_sleep,
+        fielder_paths=fielder_paths,
         max_frames=max_frames,
         roll_frames=roll_frames,
         stop_at=stop_at,
@@ -267,7 +301,25 @@ def hazard_seed(seeds: Sequence[int]) -> int:
     return (r1 * 31 + r2) * 31 + r3
 
 
-def _caught(flight: list[Point], glove: Sequence[float]) -> LiveBallResult:
+def _sleep_events(states: tuple[bool, bool] | None, origin: Point) -> tuple[LiveBallEvent, ...]:
+    return tuple(
+        LiveBallEvent(
+            frame=0,
+            kind=LiveBallEventKind.HAZARD,
+            location=origin,
+            hazard=f"chomp-{i}",
+            hazard_kind=HazardKind.CHOMP,
+            result="sleep",
+            is_assumed=True,
+        )
+        for i, asleep in enumerate(states or ())
+        if asleep
+    )
+
+
+def _caught(
+    flight: list[Point], glove: Sequence[float], chomp_sleep: tuple[bool, bool] | None
+) -> LiveBallResult:
     def miss(point: Point) -> float:
         return sum((point[i] - glove[i]) ** 2 for i in range(3))
 
@@ -282,7 +334,7 @@ def _caught(flight: list[Point], glove: Sequence[float]) -> LiveBallResult:
     )
     return LiveBallResult(
         trajectory=tuple(flight[: frame + 1]),
-        events=(caught,),
+        events=(*_sleep_events(chomp_sleep, flight[0]), caught),
         outcome=LiveBallOutcome.CAUGHT,
         land_frame=None,
     )
@@ -294,6 +346,8 @@ class _Options:
     hazards: bool
     mystery_blocks: str | None
     star_plants: bool | None
+    chomp_sleep: tuple[bool, bool] | None
+    fielder_paths: Mapping[Position, Sequence[Point]] | None
     max_frames: int
     roll_frames: int
     stop_at: tuple[float, float] | None
@@ -794,64 +848,177 @@ class _Piranha(_Hazard):
                 )
 
 
+class _ChompMesh(_TriangleSet):
+    """Cast in the moving head's local coordinates. Its triangle grid stays fixed."""
+
+    def __init__(self, mesh: dict[str, Any], owner: _Chomp) -> None:
+        super().__init__(_placed_triangles(mesh, (0, 0, 0), 0))
+        self.owner = owner
+
+    def ray_cast(self, src: _Vec, dst: _Vec, best: float = 1.0) -> _Hit | None:
+        # someCTRLButNotCalled2 scales the original six-metre mesh to 0.75.
+        ox, oy, oz = self.owner.location
+        c, s = self.owner.heading
+        scale = 0.75
+
+        def local(p: _Vec) -> _Vec:
+            x, z = p[0] - ox, p[2] - oz
+            return ((c * x + s * z) / scale, (p[1] + oy) / scale, (c * z - s * x) / scale)
+
+        hit = super().ray_cast(local(src), local(dst), best)
+        if not hit:
+            return None
+        t, _, (nx, ny, nz), tag = hit
+        point = cast("_Vec", tuple(a + (b - a) * t for a, b in zip(src, dst, strict=True)))
+        return t, point, (c * nx - s * nz, ny, s * nx + c * nz), tag
+
+
 class _Chomp(_Hazard):
-    """palaceChainChompControl (sta_c2.c:1399). Lunges once a play at a ball that
-    comes close, and bats it away with its bite."""
+    """sta_c2.c, chompState1_awake and chompState3_longDistanceAttack_Stalk.
+
+    One attack per play. A hazard carrying the ball (e.g. a tornado) is
+    distinct from BALL_STATE_HELD, which means a fielder has it.
+    """
 
     def __init__(self, spec: dict[str, Any], sheet: dict[str, Any], play: _LiveBall) -> None:
         super().__init__(spec, sheet, play)
-        self.state = "awake"
-        self.heading = (0.0, 0.0)
+        right = self.location[0] > 0
+        sleep = play.options.chomp_sleep
+        self.state = "sleep" if sleep and sleep[0 if right else 1] else "awake"
+        self.checked_fielders = False
+        positions = (
+            (Position.FIRST_BASE, Position.SECOND_BASE, Position.CENTER_FIELD, Position.RIGHT_FIELD)
+            if right
+            else (
+                Position.THIRD_BASE,
+                Position.SHORTSTOP,
+                Position.LEFT_FIELD,
+                Position.CENTER_FIELD,
+            )
+        )
+        paths = play.options.fielder_paths or {}
+        self.fielders = [paths[pos] for pos in positions if pos in paths]
+        angle = -math.radians(spec["yaw"])
+        self.heading = (math.cos(angle), math.sin(angle))
         self.vertical_speed = 0.0
-        self.bitten = False
+
+    def rebuild(self) -> None:
+        self.triangles = _ChompMesh(self.mesh, self) if self.mesh else None
+
+    def _transition(self, state: str, vy: float) -> None:
+        self.state = state
+        self.vertical_speed = _f32(vy)
+        self.play.record(
+            LiveBallEventKind.HAZARD,
+            hazard=self.id,
+            hazard_kind=HazardKind.CHOMP,
+            result="disengage" if state == "awake" else state,
+            is_assumed=True,  # initial sleep roll is unknown
+            is_approximate=True,
+        )
+
+    def on_hit(self, ball: _Ball, kind: int) -> None:
+        super().on_hit(ball, kind)
+        # fn_3_D196C: a hit always wakes a sleeper, even after a failed roll.
+        if self.state == "sleep":
+            self._transition("wake", 0.5)
+
+    def _sleep(self) -> None:
+        # chompState0 checks once per live ball, on the first eligible approach.
+        if self.checked_fielders:
+            return
+        frame = self.play.frame
+        for path in self.fielders:
+            if frame < len(path) and math.dist(self.location, path[frame]) <= 12.5:
+                self.checked_fielders = True
+                if self.play.rng.randrange(10) < 4:
+                    self._transition("wake", 0.5)
+                break
+
+    def _landed(self) -> bool:
+        self.location[1] = _f32(self.location[1] + self.vertical_speed)
+        self.vertical_speed = _f32(self.vertical_speed - _f32(self.spec["lunge"]["gravity"]))
+        if self.location[1] >= 0:
+            return False
+        self.location[1] = 0.0
+        return True
+
+    def _track(self, ball: _Ball) -> None:
+        lunge = self.spec["lunge"]
+        x, y, z = ball.location
+        dx, dz = x - self.location[0], z - self.location[2]
+        flat = math.hypot(dx, dz)
+        aim = (dx / flat, dz / flat) if flat else (1.0, 0.0)
+        if self.state == "awake":
+            # The 60 degree half-angle follows the last accepted heading.
+            # Look even outside the attack radius, before the distance test.
+            if y > 10 or _f32(aim[0] * self.heading[0] + aim[1] * self.heading[1]) < 0.5:
+                return
+            self.heading = aim
+            distance = math.hypot(flat, y - self.spec["bite"]["centerY"])
+            if distance <= lunge["near"]:
+                self._transition("lunge", lunge["hopVy"])
+            elif distance <= lunge["far"]:
+                self._transition("stalk", 0.4)
+            return
+
+        # Stalking locks the heading through the hop. Touching zero isn't
+        # landing: the first negative single-precision sample is tick 22.
+        if self._landed():
+            self.heading = aim
+            # Re-aim on landing without the cone, using horizontal range.
+            if flat <= lunge["near"] and y <= 10:
+                self._transition("lunge", 0.0)
+            elif flat > lunge["far"]:
+                self._transition("awake", 0.0)
+            else:
+                self.vertical_speed = _f32(0.4)
 
     def update(self, ball: _Ball) -> None:
         s = self.spec
         lunge, bite = s["lunge"], s["bite"]
-        dx, dz = ball.location[0] - self.location[0], ball.location[2] - self.location[2]
-        if self.state == "awake":
-            if math.hypot(dx, dz) <= lunge["near"] and not ball.holder:
-                h = math.atan2(dz, dx)
-                self.heading = (math.cos(h), math.sin(h))
-                self.vertical_speed = lunge["hopVy"]
-                self.state = "lunge"
+        if self.state == "sleep":
+            self._sleep()
+        elif self.state == "wake":
+            # fn_3_D36B0: resume tracking on the tick after touchdown.
+            if self._landed():
+                self.state = "awake"
+        elif self.state in ("awake", "stalk"):
+            self._track(ball)
+        elif self.state == "lunge":
+            self.location[0] += self.heading[0] * lunge["speed"]
+            self.location[2] += self.heading[1] * lunge["speed"]
+            if self._landed():
+                self.vertical_speed = _f32(lunge["hopVy"])
+            # chomp_attack ignores vertical separation below the jaw.
+            x, y, z = self.location
+            y += bite["centerY"]
+            dx, dy, dz = _sub(ball.location, (x, y, z))
+            dy = max(dy, 0.0)
+            distance = math.hypot(dx, dy, dz)
+            if distance < bite["radius"]:
+                u = (dx / distance, dy / distance, dz / distance) if distance else (1.0, 0.0, 0.0)
+                ball.location[0] = x + u[0] * bite["radius"]
+                ball.location[2] = z + u[2] * bite["radius"]
+                ball.velocity[:] = [v * bite["push"] for v in u]
+                ball.acceleration[:] = [0.0, 0.0, 0.0]
                 self.play.record(
                     LiveBallEventKind.HAZARD,
                     hazard=self.id,
                     hazard_kind=HazardKind.CHOMP,
-                    result="lunge",
-                    is_assumed=True,
-                    is_approximate=True,
+                    result="bite",
                 )
-        elif self.state == "lunge":
-            nx = self.location[0] + self.heading[0] * lunge["speed"]
-            nz = self.location[2] + self.heading[1] * lunge["speed"]
+                self.spent = True
+            # fn_3_D2220 pins the final link to the back of the head.
             stake = s["stake"]
-            if math.hypot(nx - stake[0], nz - stake[2]) > lunge["maxChain"]:
-                self.state = "spent"  # chain pulled taut: the attack is over
-            else:
-                self.location[0], self.location[2] = nx, nz
-                self.location[1] = max(0.0, self.location[1] + self.vertical_speed)
-                self.vertical_speed -= lunge["gravity"]
-                if self.location[1] <= 0.0 and self.vertical_speed < 0:
-                    self.vertical_speed = 0.2  # each landing re-hops along the same line
-            self.rebuild()
-            if not self.bitten:
-                c = (self.location[0], self.location[1] + bite["centerY"], self.location[2])
-                off = _sub(ball.location, c)
-                d = math.sqrt(_dot(off, off))
-                if d < bite["radius"]:
-                    u = (off[0] / d, off[1] / d, off[2] / d) if d > 1e-6 else (0.0, 1.0, 0.0)
-                    ball.location[:] = [c[i] + u[i] * bite["radius"] for i in range(3)]
-                    ball.velocity[:] = [u[i] * bite["push"] for i in range(3)]
-                    ball.acceleration[:] = [0.0, 0.0, 0.0]
-                    self.bitten = True
-                    self.play.record(
-                        LiveBallEventKind.HAZARD,
-                        hazard=self.id,
-                        hazard_kind=HazardKind.CHOMP,
-                        result="bite",
-                    )
+            length = math.hypot(
+                x - bite["radius"] * self.heading[0] - stake[0],
+                y - 0.504375,
+                z - bite["radius"] * self.heading[1] - stake[2],
+            )
+            if self.spent or length > lunge["maxChain"]:
+                self.state = "spent"
+                self.spent = True
 
 
 class _Panel(_Hazard):
@@ -1172,7 +1339,11 @@ class _LiveBall:
         flight = list(trajectory)
         self.ball = b = _Ball(flight[0])
         self.land_frame = None
-        self.events = []
+        self.events = (
+            list(_sleep_events(self.options.chomp_sleep, flight[0]))
+            if self.options.hazards and self.stadium is Stadium.WARIO_PALACE
+            else []
+        )
         points: list[Point] = [flight[0]]
         max_frames = self.options.max_frames
         roll_frames = self.options.roll_frames
