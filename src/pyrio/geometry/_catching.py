@@ -22,7 +22,7 @@ from ._fielders import FIELDER_LOCKOUT_FRAMES, FielderReach, fielder_reach
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from .._characters import Character
+    from .._characters import Character, CharacterAttributes
     from .._codes import Position
     from ._point import Point
 
@@ -48,15 +48,15 @@ class CatchKind(Enum):
 
 # A ball whose apex is at least this high is a fly ball to divingCatch: a dive
 # for it is timed to its landing, with no limit on how high it is.
-_FLY_BALL_APEX = 5.0
+FLY_BALL_APEX = 5.0
 # divingCatch dives for a low ball below line_drive_catch_height while it moves
 # faster than this along the ground per frame, below catch_height once slower.
-_FAST_BALL_SPEED = 0.25
+FAST_BALL_SPEED = 0.25
 # jumpArray: initial rise, gravity, horizontal speed (times 0.1 and the
 # direction the fielder runs) and extra frames at the top, without and with
 # Super Jump.
 _JUMP = ((0.3, 0.02, 0.75, 6), (0.4, 0.02, 0.75, 12))
-_JUMP_HORIZONTAL_SCALE = 0.1
+JUMP_DRIFT = _JUMP[0][2] * 0.1  # along the ground per frame, whoever jumps
 # modWeightBasedFactors[weight].maxCatchDistance: how far along the ground a
 # jumping fielder reaches for the ball; row 5 is for Magical Catch.
 _JUMP_CATCH_DISTANCE = (1.0, 1.1, 1.2, 1.3, 1.4, 2.0)
@@ -101,7 +101,7 @@ class Catch:
 
 
 @cache
-def _jump_heights(super_jump: bool) -> tuple[float, ...]:
+def jump_heights(super_jump: bool) -> tuple[float, ...]:
     """How high a jump has lifted the fielder each frame after it starts (``jumpSetPosAndVelo``)."""
     rise, gravity, _, top_frames = _JUMP[super_jump]
     velocity = f32(rise)
@@ -117,6 +117,12 @@ def _jump_heights(super_jump: bool) -> tuple[float, ...]:
         countdown -= 1
         heights.append(max(height, 0.0))
     return tuple(heights)
+
+
+def jump_catch_distance(attributes: CharacterAttributes) -> float:
+    """How far along the ground a jumping fielder reaches for the ball."""
+    magical = Ability.MAGICAL_CATCH in attributes.abilities
+    return _JUMP_CATCH_DISTANCE[_MAGICAL_CATCH_ROW if magical else attributes.weight]
 
 
 def catches_at(
@@ -183,11 +189,11 @@ def catches_at(
         if distance <= reach:
             add(CatchKind.STANDARD, reach)
 
-    if max(p[1] for p in trajectory) >= _FLY_BALL_APEX:
+    if max(p[1] for p in trajectory) >= FLY_BALL_APEX:
         can_dive = frame + 1 >= len(trajectory) or trajectory[frame + 1][1] <= 0.0
     else:
         previous = trajectory[frame - 1]
-        fast = math.hypot(point[0] - previous[0], point[2] - previous[2]) > _FAST_BALL_SPEED
+        fast = math.hypot(point[0] - previous[0], point[2] - previous[2]) > FAST_BALL_SPEED
         can_dive = height <= (
             attributes.line_drive_catch_height if fast else attributes.catch_height
         )
@@ -195,10 +201,8 @@ def catches_at(
         add(CatchKind.DIVE, fielder.diving)
 
     if height >= attributes.catch_height:
-        jumps = _jump_heights(Ability.SUPER_JUMP in attributes.abilities)
-        jump_speed = _JUMP[0][2] * _JUMP_HORIZONTAL_SCALE
-        magical = Ability.MAGICAL_CATCH in attributes.abilities
-        jump_reach = _JUMP_CATCH_DISTANCE[_MAGICAL_CATCH_ROW if magical else attributes.weight]
+        jumps = jump_heights(Ability.SUPER_JUMP in attributes.abilities)
+        jump_reach = jump_catch_distance(attributes)
         lockout = FIELDER_LOCKOUT_FRAMES[position]
         for k, lift in enumerate(jumps, start=1):
             if frame - k < lockout:
@@ -207,7 +211,7 @@ def catches_at(
                 before = fielder_reach(
                     character, position, frame - k, is_superstar=is_superstar, sprint=sprint
                 )
-                reach = before.running + k * jump_speed + jump_reach
+                reach = before.running + k * JUMP_DRIFT + jump_reach
                 if distance <= reach:
                     add(CatchKind.JUMP, reach)
                     break

@@ -15,7 +15,7 @@ from pyrio.geometry import (
     catches_at,
     find_catch,
 )
-from pyrio.geometry._catching import _jump_heights
+from pyrio.geometry._catching import jump_heights
 from pyrio.sim import HitInputs, simulate_hit
 
 STAT_FILES = Path(__file__).parent.parent / "fixtures" / "stat_files"
@@ -23,7 +23,7 @@ STAT_FILES = Path(__file__).parent.parent / "fixtures" / "stat_files"
 
 def test_a_jump_rises_holds_and_comes_down():
     # jumpArray: 0.3 up, 0.02 gravity, 6 frames at the top; Super Jump 0.4 and 12.
-    plain, high = _jump_heights(False), _jump_heights(True)
+    plain, high = jump_heights(False), jump_heights(True)
     assert max(plain) == pytest.approx(2.1, abs=1e-5)
     assert max(high) == pytest.approx(3.8, abs=1e-5)
     assert plain.index(max(plain)) < len(plain) // 2

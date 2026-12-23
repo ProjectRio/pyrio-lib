@@ -17,7 +17,24 @@ Coordinates are field units with home plate at the origin (see :data:`Point`).
 from __future__ import annotations
 
 from ._boundary import area, boundary, boundary_crossing
+from ._catch_attempt import CatchAttempt, attempt_catch
 from ._catching import Catch, CatchKind, bobble_chance, catches_at, find_catch
+from ._fielder_actions import (
+    WALL_JUMP_FRAMES,
+    WALL_JUMP_RANGE,
+    Clamber,
+    Dive,
+    DiveKind,
+    DiveReach,
+    FielderJump,
+    WallJump,
+    carry_path,
+    clamber,
+    dive,
+    dive_reach,
+    fielder_jump,
+    wall_jump,
+)
 from ._fielders import (
     BASE_LOCATIONS,
     FIELDER_LOCKOUT_FRAMES,
@@ -29,7 +46,16 @@ from ._fielders import (
 from ._mesh import Surface, Triangle, mesh, triangles
 from ._park import Hazard, HazardKind, StadiumPhysics, hazards, park_sheet, physics
 from ._point import Point
-from ._throwing import ThrowFlight, throw_flight
+from ._throwing import (
+    ThrowFlight,
+    ThrowPath,
+    ThrowRelease,
+    throw_flight,
+    throw_path,
+    throw_release,
+    throw_speed_type,
+    wide_throw_target,
+)
 from ._walls import WallSegment, clears_wall, wall_at, wall_crossing, walls
 
 __all__ = [
@@ -37,8 +63,16 @@ __all__ = [
     "FIELDER_LOCKOUT_FRAMES",
     "FIELDER_START_LOCATIONS",
     "MOUND_LOCATION",
+    "WALL_JUMP_FRAMES",
+    "WALL_JUMP_RANGE",
     "Catch",
+    "CatchAttempt",
     "CatchKind",
+    "Clamber",
+    "Dive",
+    "DiveKind",
+    "DiveReach",
+    "FielderJump",
     "FielderReach",
     "Hazard",
     "HazardKind",
@@ -46,14 +80,23 @@ __all__ = [
     "StadiumPhysics",
     "Surface",
     "ThrowFlight",
+    "ThrowPath",
+    "ThrowRelease",
     "Triangle",
+    "WallJump",
     "WallSegment",
     "area",
+    "attempt_catch",
     "bobble_chance",
     "boundary",
     "boundary_crossing",
+    "carry_path",
     "catches_at",
+    "clamber",
     "clears_wall",
+    "dive",
+    "dive_reach",
+    "fielder_jump",
     "fielder_reach",
     "find_catch",
     "hazards",
@@ -61,8 +104,13 @@ __all__ = [
     "park_sheet",
     "physics",
     "throw_flight",
+    "throw_path",
+    "throw_release",
+    "throw_speed_type",
     "triangles",
     "wall_at",
     "wall_crossing",
+    "wall_jump",
     "walls",
+    "wide_throw_target",
 ]
