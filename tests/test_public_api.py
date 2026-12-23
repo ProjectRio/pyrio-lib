@@ -180,6 +180,8 @@ GEOMETRY = [
     "WALL_JUMP_FRAMES",
     "WALL_JUMP_RANGE",
     "WallJump",
+    "WallMiss",
+    "WallPlay",
     "WallSegment",
     "area",
     "attempt_catch",
@@ -207,6 +209,8 @@ GEOMETRY = [
     "wall_at",
     "wall_crossing",
     "wall_jump",
+    "wall_play",
+    "wall_plays",
     "walls",
     "wide_throw_target",
 ]
