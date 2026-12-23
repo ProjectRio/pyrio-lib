@@ -529,7 +529,7 @@ class _Simulation:
         self.horizontal_trajectory = batter.horizontal_hit_trajectory.id
         self.vertical_trajectory = batter.vertical_hit_trajectory.id
         self.has_super_curve = batter.has_super_curve
-        self.pitching_height = batter.pitching_height
+        self.contact_height = batter.contact_height
         self.trimmed_bat = 1 if batter.has_trimmed_bat else 0
         self.bat_reach = batter.bat_reach
         self.reach_near = batter.horizontal_range_near
@@ -1136,7 +1136,7 @@ class _Simulation:
         # The flight starts at the ball's contact point, mirrored for a lefty:
         # the recorded x is relative to the batter, the flight is the field's.
         start_x = self.ball_x if self.is_right_handed else -self.ball_x
-        px, py, pz = start_x, self.pitching_height, self.inputs.ball_z
+        px, py, pz = start_x, self.contact_height, self.inputs.ball_z
         vx, vy, vz = self.velocity
         ax, ay, az = self.acceleration
 
