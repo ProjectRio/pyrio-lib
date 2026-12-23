@@ -410,6 +410,9 @@ class CharacterAttributes:
     cursed_ball: int
     curve_control: int
     pitching_height: float
+    """The attribute sheet's number, before the character's size. The game uses it for
+    batters, not pitchers: see ``contact_height``."""
+
     has_super_curve: bool
     # fielding
     fielding_arm: Hand
@@ -433,6 +436,10 @@ class CharacterAttributes:
     vertical_range_back: float
     bat_offset: tuple[float, float]
     """The game's offset between the batter and the bat, ``(x, z)``, for a right-handed batter."""
+
+    contact_height: float
+    """How high the ball is when this batter hits it: ``pitching_height`` scaled by the
+    character's size."""
 
     box_move_speed: float
     """How far the batter moves in the box per frame of stick input."""
@@ -577,6 +584,7 @@ def _from_row(row: dict[str, str]) -> CharacterAttributes:
         vertical_range_front=float(row["Vertical Range Front"]),
         vertical_range_back=float(row["Vertical Range Back"]),
         bat_offset=(float(row["Bat Offset X"]), float(row["Bat Offset Z"])),
+        contact_height=float(row["Contact Height"]),
         box_move_speed=float(row["Box Move Speed"]),
         hit_by_pitch_depth=number("Hit By Pitch Depth") / 100,
         hit_by_pitch_plate_side=number("Hit By Pitch Plate Side") / 100,

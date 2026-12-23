@@ -275,6 +275,8 @@ def test_batting_box_and_fielding_attributes_come_from_the_game():
     assert mario.hit_by_pitch_far_side == 0.1
     assert mario.dive_range == 1.652  # 140 * 1.18 (Mario's size) / 100
     assert Character.DK.attributes.dive_range == 3.33
+    assert (mario.pitching_height, mario.contact_height) == (1.0, 1.18)
+    assert Character.BOWSER.attributes.contact_height == 1.0  # size 1.0
 
 
 def test_bat_reach_depends_on_a_trimmed_bat():

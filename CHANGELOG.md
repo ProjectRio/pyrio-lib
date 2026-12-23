@@ -4,6 +4,20 @@ All notable changes to pyrio are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and pyrio uses
 [semantic versioning](https://semver.org/) from 1.0.0 on.
 
+## [Unreleased]
+
+### Added
+
+- `CharacterAttributes.contact_height`: how high the ball is when a batter hits it, which
+  is `pitching_height` scaled by the character's size.
+
+### Fixed
+
+- **Simulated hits start at the right height.** `simulate_hit` started the flight at
+  `pitching_height` without the character's size, as the game does in `batter.c`, so all
+  but the size-1.0 characters' hits flew 0.1 to 0.3 too low. Landing
+  spots, hang times and `play_out` move slightly with it.
+
 ## [1.1.1] - 2026-12-19
 
 ### Changed
