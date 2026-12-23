@@ -56,6 +56,7 @@ from ._throwing import (
     throw_speed_type,
     wide_throw_target,
 )
+from ._wall_plays import WallMiss, WallPlay, wall_play, wall_plays
 from ._walls import WallSegment, clears_wall, wall_at, wall_crossing, walls
 
 __all__ = [
@@ -84,6 +85,8 @@ __all__ = [
     "ThrowRelease",
     "Triangle",
     "WallJump",
+    "WallMiss",
+    "WallPlay",
     "WallSegment",
     "area",
     "attempt_catch",
@@ -111,6 +114,8 @@ __all__ = [
     "wall_at",
     "wall_crossing",
     "wall_jump",
+    "wall_play",
+    "wall_plays",
     "walls",
     "wide_throw_target",
 ]

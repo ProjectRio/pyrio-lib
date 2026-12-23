@@ -51,6 +51,13 @@ All notable changes to pyrio are recorded here. The format follows
     ball, played out from contact in that park, walls included: a `CatchAttempt` with the kind of
     catch, the frame A is pressed, the fielder's path, and how far short a miss was. Unlike
     `find_catch` it includes wall jumps and clambers. Hazards aren't included.
+  - `wall_plays(stadium, trajectory, fielders)`: which fielders could have wall jumped or
+    clambered for a ball, the easiest first, and `wall_play(...)` for one fielder: a `WallPlay`
+    with every frame pressing A works on (`press_frames`), how late they could have set off
+    (`spare_frames`), and on a miss, why and by how much. `difficulty` is how often people fail
+    to make a play like it, fitted to 805 wall-jump chances in 1,326 stat files; in 418 other
+    games from Rio Web it predicted 72 catches from 184 chances, and there were 63.
+    `reaction_frames` and `sprint_share` describe a less than perfect player.
 - Throws: `CharacterAttributes.throw_speed`, a normal throw's speed per frame from
   `throwing_power` (the game's `throwSpeedArray`), and `pyrio.geometry.throw_flight(thrower,
   receiver, start, target)`, a port of the game's throw setup (`initializeThrowAngle_Speed_Length`):
