@@ -687,7 +687,7 @@ def wall_jump(
         return math.hypot(point[0], point[2])
 
     # The first frame the ball is within a unit of the wall, 25 to 50 out.
-    limit = _wall_distance(stadium, trajectory) - _WALL_MARGIN
+    limit = _wall_distance(stadium, trajectory, frame) - _WALL_MARGIN
     first, last = WALL_JUMP_FRAMES
     index = next((n for n in range(first - 1, last) if deep(n) > limit), last)
     if index < first or ball(index)[1] < _WALL_JUMP_MIN_RISE + height:
@@ -706,13 +706,10 @@ def wall_jump(
             stadium, (x, z), (x + dx * reach, z + dz * reach), _WALL_JUMP_CONTACT_HEIGHT
         ):
             return None
-        # Back to 0.8 in front of that, then up to five frames sooner while
-        # the ball is still low enough to reach.
+        # Up to five frames sooner than that, while the ball is still low enough
+        # to reach. (A loop before this one, meant to back off 0.8 from the
+        # wall, stops before it starts.)
         top = index
-        for _ in range(10):
-            if deep(index) - _WALL_JUMP_LEAN >= deep(top):
-                break
-            top -= 1
         for k in range(5):
             if top < first:
                 break
@@ -762,16 +759,17 @@ def wall_jump(
     )
 
 
-def _wall_distance(stadium: Stadium, trajectory: Sequence[Point]) -> float:
-    """``estimateWhereBallWillHitWall``: how far from home the wall is the way the ball was hit.
+def _wall_distance(stadium: Stadium, trajectory: Sequence[Point], frame: int) -> float:
+    """``estimateWhereBallWillHitWall``: how far from home the wall is, the way the ball is going.
 
-    Along the line it left the bat on, so a ball that curves is judged by the
-    wall it would have reached straight.
+    The game works it out again every frame, along a straight line from where
+    the ball is, so what a curving ball will do later isn't in it.
     """
     if len(trajectory) < 2:
         return _NO_WALL
-    (x, _, z), after = trajectory[0], trajectory[1]
-    way = _unit((after[0] - x, after[2] - z))
+    now = max(frame, 1)
+    (x, _, z), before = trajectory[now], trajectory[now - 1]
+    way = _unit((x - before[0], z - before[2]))
     if way is None:
         return _NO_WALL
     hit = _cast(stadium, (x, 0.5, z), (x + 200.0 * way[0], 0.5, z + 200.0 * way[1]))
