@@ -4,6 +4,23 @@ All notable changes to pyrio are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and pyrio uses
 [semantic versioning](https://semver.org/) from 1.0.0 on.
 
+## [1.2.0] - Unreleased
+
+### Added
+
+- `rio.communities.generate_member_keys(name, users)` and `revoke_member_keys(name, users)`:
+  issue new community keys to the members you name, or take theirs away, as an admin. Until
+  now it was only your own key or everyone's. Rio web returns no row for a member it can't
+  issue a key to, such as an inactive one.
+- `rio.tag_sets.create(..., remove_tag_ids=...)`: leave out some of the tags copied from
+  `copy_tags_from`. Without `copy_tags_from` it raises `ValueError`, since Rio web would
+  ignore it.
+
+### Fixed
+
+- `rio.users.list()` leaves out accounts with no name. At least one real account has none,
+  and it made the whole call raise `APIResponseError`.
+
 ## [1.1.1] - 2026-12-19
 
 ### Changed

@@ -170,6 +170,18 @@ class Communities:
         """Issue every member a new key, as an admin; returns user name to key."""
         return self._send(encode.all_community_keys(name))
 
+    def generate_member_keys(self, name: str, users: Sequence[str]) -> list[CommunityMember]:
+        """Issue these members new keys, as an admin; each is on its row's ``key``.
+
+        A member who isn't active gets no key and no row, so compare the rows'
+        ``user_id`` with who you asked for.
+        """
+        return self._send(encode.manage_members(name, users, {"key": True}))
+
+    def revoke_member_keys(self, name: str, users: Sequence[str]) -> list[CommunityMember]:
+        """Take away these members' keys, as an admin."""
+        return self._send(encode.manage_members(name, users, {"key": False}))
+
 
 class Tags:
     """``rio.tags``: labels that games are filtered by."""
@@ -263,10 +275,12 @@ class TagSets:
         end_time: datetime,
         tag_ids: Sequence[int] | None = None,
         copy_tags_from: int | None = None,
+        remove_tag_ids: Sequence[int] | None = None,
     ) -> TagSet:
         """Create a tag set in a sponsored community you administer.
 
-        ``copy_tags_from`` is another tag set's id whose tags it starts with.
+        ``copy_tags_from`` is another tag set's id whose tags it starts with,
+        leaving out any in ``remove_tag_ids``.
         """
         return self._send(
             encode.create_tag_set(
@@ -278,6 +292,7 @@ class TagSets:
                 end_time=end_time,
                 tag_ids=tag_ids,
                 copy_tags_from=copy_tags_from,
+                remove_tag_ids=remove_tag_ids,
             )
         )
 
@@ -331,7 +346,10 @@ class Users:
         self._send = send
 
     def list(self, *, include_unverified: bool = False) -> list[User]:
-        """Every verified account (every account, with ``include_unverified``)."""
+        """Every verified account (every account, with ``include_unverified``).
+
+        Accounts with no name are left out.
+        """
         return self._send(encode.users(include_unverified=include_unverified))
 
     def communities(self, user: str) -> list[Community]:
@@ -470,6 +488,12 @@ class AsyncCommunities:
     async def generate_all_keys(self, name: str) -> dict[str, str]:
         return await self._send(encode.all_community_keys(name))
 
+    async def generate_member_keys(self, name: str, users: Sequence[str]) -> list[CommunityMember]:
+        return await self._send(encode.manage_members(name, users, {"key": True}))
+
+    async def revoke_member_keys(self, name: str, users: Sequence[str]) -> list[CommunityMember]:
+        return await self._send(encode.manage_members(name, users, {"key": False}))
+
 
 class AsyncTags:
     """The async form of :class:`Tags`."""
@@ -555,6 +579,7 @@ class AsyncTagSets:
         end_time: datetime,
         tag_ids: Sequence[int] | None = None,
         copy_tags_from: int | None = None,
+        remove_tag_ids: Sequence[int] | None = None,
     ) -> TagSet:
         return await self._send(
             encode.create_tag_set(
@@ -566,6 +591,7 @@ class AsyncTagSets:
                 end_time=end_time,
                 tag_ids=tag_ids,
                 copy_tags_from=copy_tags_from,
+                remove_tag_ids=remove_tag_ids,
             )
         )
 

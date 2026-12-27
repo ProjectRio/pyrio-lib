@@ -593,7 +593,12 @@ def create_tag_set(
     end_time: datetime,
     tag_ids: Sequence[int] | None,
     copy_tags_from: int | None,
+    remove_tag_ids: Sequence[int] | None,
 ) -> Call[TagSet]:
+    # tag.py, tagset_create(): `remove_tag_ids` only filters the copied tags, so
+    # without a tag set to copy the server would silently ignore it.
+    if remove_tag_ids and copy_tags_from is None:
+        raise ValueError("remove_tag_ids leaves out copied tags, so it needs copy_tags_from")
     body: JSON = {
         "name": name,
         "desc": description,
@@ -605,6 +610,8 @@ def create_tag_set(
     if tag_ids is not None:
         body["add_tag_ids"] = [int(i) for i in _values("tag_ids", tag_ids)]
     _optional(body, "tag_set_id", copy_tags_from)
+    if remove_tag_ids is not None:
+        body["remove_tag_ids"] = [int(i) for i in _values("remove_tag_ids", remove_tag_ids)]
     return Call("POST", "/tag_set/create", decode.created_tag_set, body=body, auth=Auth.CREDENTIAL)
 
 

@@ -460,7 +460,7 @@ def test_tags_users_ladder(mock, rio, contract):
     tags = rio.tags.list()
     assert [t.kind for t in tags][:2] == [TagKind.COMMUNITY, TagKind.COMPONENT]
     assert tags[0].gecko_code is None
-    users = rio.users.list()
+    users = rio.users.list()  # leaves out 2864, which has no name
     assert {u.id: u.name for u in users} == {1: "MattGree", 2: "SpiceOrange", 17: "Zed"}
     ladder = rio.tag_sets.ladder("S13 Superstars Off")
     assert [row.user for row in ladder] == ["Zed", "MattGree", "SpiceOrange"]
@@ -492,3 +492,19 @@ def test_communities_and_members(mock, rio, contract):
     keyed = rio.communities.generate_key("Project Rio")
     assert keyed.key == "AbCd"
     assert keyed.key_created_at is not None
+
+
+def test_member_keys(mock, rio, contract):
+    # community_manage() answers a new key with to_dict(include_key=True), a revoked one
+    # with plain to_dict(), and leaves out members it didn't change.
+    (keyed,) = contract("community_key.json")
+    unkeyed = {k: v for k, v in keyed.items() if "key" not in k}
+    route = mock.post("/community/manage")
+    route.respond(json={"members": [keyed]})
+    (row,) = rio.communities.generate_member_keys("Project Rio", ["MattGree", "Inactive"])
+    assert (row.user_id, row.key) == (1, "AbCd")
+    assert row.key_created_at is not None
+    route.respond(json={"members": [unkeyed]})
+    (row,) = rio.communities.revoke_member_keys("Project Rio", ["MattGree"])
+    assert row.key is None
+    assert row.key_created_at is None
