@@ -31,7 +31,7 @@ They should be **replaced by recorded responses**, captured once from
 | `ladder.json` | `POST /tag_set/ladder/` | |
 | `ladder_games.json` | `GET /ladder/games/` | |
 | `ongoing_games.json` | `GET /populate_db/ongoing_game/` | |
-| `users.json` | `GET /user/all/` | |
+| `users.json` | `GET /user/all/` | any; id 2864 has no name, as on the live server |
 | `communities.json` | `POST /community/list` | |
 | `members.json` | `POST /community/members` | |
 | `community_key.json` | `POST /community/key` | `action=generate` |

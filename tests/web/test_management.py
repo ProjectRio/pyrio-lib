@@ -45,6 +45,15 @@ _TAG = {
     "active": True,
     "date_created": None,
 }
+_TAG_SET = {
+    "id": 199,
+    "comm_id": 1,
+    "name": "S14",
+    "type": "Season",
+    "start_date": 1767225600,
+    "end_date": 1767312000,
+    "tags": [_TAG],
+}
 _NNL = {"community_name": "NNL"}
 
 # (namespace, method, args, kwargs, HTTP method, path, response, expected body or query)
@@ -109,6 +118,27 @@ MANAGEMENT: list[tuple[str, str, tuple[Any, ...], dict[str, Any], str, str, Any,
         "/community/manage",
         {"members": [_MEMBER]},
         _NNL | {"user_list": [{"username": "Zed", "admin": False}]},
+    ),
+    (
+        "communities",
+        "generate_member_keys",
+        ("NNL", ["Zed", "MattGree"]),
+        {},
+        "POST",
+        "/community/manage",
+        {"members": [_MEMBER | {"community_key": "WxYz", "date_key_created": 1781000000}]},
+        _NNL
+        | {"user_list": [{"username": "Zed", "key": True}, {"username": "MattGree", "key": True}]},
+    ),
+    (
+        "communities",
+        "revoke_member_keys",
+        ("NNL", ["Zed"]),
+        {},
+        "POST",
+        "/community/manage",
+        {"members": [_MEMBER]},
+        _NNL | {"user_list": [{"username": "Zed", "key": False}]},
     ),
     (
         "communities",
@@ -192,6 +222,33 @@ MANAGEMENT: list[tuple[str, str, tuple[Any, ...], dict[str, Any], str, str, Any,
         "/tag/update",
         "Success",
         {"tag_id": 5, "desc": "new", "type": "Component"},
+    ),
+    (
+        "tag_sets",
+        "create",
+        ("S14",),
+        {
+            "description": "d",
+            "kind": TagSetKind.SEASON,
+            "community": "NNL",
+            "start_time": datetime(2026, 1, 1, tzinfo=UTC),
+            "end_time": datetime(2026, 1, 2, tzinfo=UTC),
+            "copy_tags_from": 198,
+            "remove_tag_ids": [2, 4],
+        },
+        "POST",
+        "/tag_set/create",
+        _TAG_SET,
+        {
+            "name": "S14",
+            "desc": "d",
+            "type": "Season",
+            "community_name": "NNL",
+            "start_date": 1767225600,
+            "end_date": 1767312000,
+            "tag_set_id": 198,
+            "remove_tag_ids": [2, 4],
+        },
     ),
     (
         "tag_sets",

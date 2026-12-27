@@ -899,12 +899,17 @@ def _fielding(node: _Obj) -> FieldingLine:
 
 
 def users(data: object) -> list[User]:
-    """``GET /user/all/``: ``{"users": {id: username}}``."""
+    """``GET /user/all/``: ``{"users": {id: username}}``.
+
+    At least one real account (id 2864) has no name, sent as ``null``. It's left out:
+    the API refers to accounts by name, so there's nothing a caller could do with it.
+    """
     body = _Obj("/user/all/", data)
     listing = body.obj("users")
     return [
-        User(id=_int_key(body.endpoint, key, listing.where), name=listing.str(key))
+        User(id=_int_key(body.endpoint, key, listing.where), name=name)
         for key, _ in listing.items()
+        if (name := listing.opt_str(key))
     ]
 
 

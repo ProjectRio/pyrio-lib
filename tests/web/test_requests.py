@@ -171,6 +171,22 @@ def test_tag_set_dates_are_ints(mock, rio, contract):
     assert isinstance(sent["end_date"], int)
     assert sent["add_tag_ids"] == [2]
     assert sent["type"] == "Season"
+    assert "remove_tag_ids" not in sent
+
+
+def test_tag_set_create_refuses_remove_tag_ids_with_nothing_copied(mock, rio):
+    route = mock.post("/tag_set/create")
+    with pytest.raises(ValueError, match="copy_tags_from"):
+        rio.tag_sets.create(
+            "S14",
+            description="Season 14",
+            kind=TagSetKind.SEASON,
+            community="Project Rio",
+            start_time=datetime(2026, 1, 1, tzinfo=UTC),
+            end_time=datetime(2026, 4, 1, tzinfo=UTC),
+            remove_tag_ids=[2],
+        )
+    assert not route.called
 
 
 def test_manual_submit_sends_no_recalc_or_rio_key(mock, rio):
