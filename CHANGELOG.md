@@ -46,6 +46,8 @@ All notable changes to pyrio are recorded here. The format follows
   the frames the throw takes. `speed_type` picks the game's softer throws (eased, lobbed,
   tossed) too. Every throw in a sweep of plays traced in the game with Bullpen matched in speed,
   angle and frames; `tests/fixtures/bullpen_throws.json` keeps a sample of them as a test.
+- `CharacterAttributes.contact_height`: how high the ball is when a batter hits it, which
+  is `pitching_height` scaled by the character's size.
 
 ### Fixed
 
@@ -54,6 +56,22 @@ All notable changes to pyrio are recorded here. The format follows
   Measured in the game with Bullpen, every fielder's first step came on that frame.
 - `FIELDER_LOCKOUT_FRAMES`' note on the computer's fielders: they use the game's second lockout
   row plus 10 to 30 frames by the computer's difficulty, not a random delay.
+- **Simulated hits start at the right height.** `simulate_hit` started the flight at
+  `pitching_height` without the character's size, as the game does in `batter.c`, so all
+  but the size-1.0 characters' hits flew 0.1 to 0.3 too low. Landing
+  spots, hang times and `play_out` move slightly with it.
+
+## [1.1.1] - 2026-12-19
+
+### Changed
+
+- **`read_hud` reads the client version from the HUD file.** Clients from 2.3.0 write a
+  `"Version"` key into the HUD, spelled as in stat files (ProjectRio#186). When it's there,
+  `read_hud` decodes by it and ignores `version`, since the file knows which client wrote
+  it. `version` is now optional and only needed for older HUD files, which record none;
+  reading one of those without it raises `StatFileError`. `HUDSnapshot.version` is
+  whichever was used. `pyrio decode FILE --hud` takes VERSION only for older files.
+- Synthetic HUDs (`pyrio.synthetic`) write `"Version": "2.3.0"`, as a 2.3.0 client does.
 
 ## [1.1.0] - 2026-12-13
 
@@ -334,7 +352,8 @@ Everything from 0.1.0. Where it went:
 The first packaged release: stat-file parsing, the web client and the domain helpers
 in a flat layout.
 
-[1.2.0]: https://github.com/ProjectRio/pyrio/compare/v1.1.0...HEAD
+[1.2.0]: https://github.com/ProjectRio/pyrio/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/ProjectRio/pyrio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/ProjectRio/pyrio/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/ProjectRio/pyrio/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ProjectRio/pyrio/releases/tag/v1.0.0
