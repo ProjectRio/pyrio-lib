@@ -18,6 +18,7 @@ CORE = [
     "Bases",
     "BattingLine",
     "CAPTAIN_TEAMS",
+    "CPULevel",
     "CaptainStar",
     "CaptainTeams",
     "Character",

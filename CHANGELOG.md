@@ -10,6 +10,9 @@ All notable changes to pyrio are recorded here. The format follows
 
 - `CharacterAttributes.contact_height`: how high the ball is when a batter hits it, which
   is `pitching_height` scaled by the character's size.
+- `Team.cpu_level`: how hard the CPU plays, as the new enum `CPULevel` (`SPECIAL`, `STRONG`,
+  `NORMAL`, `WEAK`), from both `read_game` and `read_hud`. Clients from 2.3.2 write it. It's
+  `None` for a team a person plays, and for every team in an older file.
 
 ### Fixed
 

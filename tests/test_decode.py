@@ -21,6 +21,7 @@ from pyrio import (
     AtBatResult,
     Character,
     ChargeType,
+    CPULevel,
     Fielding,
     ManualSelect,
     MoonshotStatus,
@@ -587,6 +588,45 @@ def test_bad_values_are_stat_file_errors():
 
 def test_stat_file_error_is_a_value_error():
     assert issubclass(StatFileError, ValueError)
+
+
+# --- CPU level, from 2.3.2 -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", list(CPULevel))
+def test_cpu_level_by_id_or_label(level: CPULevel):
+    data = load(V2_3_0)
+    data["Version"] = "2.3.2"
+    data["Away CPU Level"] = None  # a person
+    for written in (level.id, level.label):
+        data["Home CPU Level"] = written
+        game = read_game(data)
+        assert game.away.cpu_level is None
+        assert game.home.cpu_level is level
+
+
+def test_cpu_level_is_none_before_2_3_2():
+    data = load(V2_3_0)
+    data["Home Player"] = "CPU"
+    assert read_game(data).home.cpu_level is None
+
+
+def test_an_unknown_cpu_level_is_an_error():
+    data = load(V2_3_0)
+    data["Away CPU Level"] = 4
+    with pytest.raises(StatFileError, match="not a valid CPULevel") as caught:
+        read_game(data)
+    assert caught.value.key == "Away CPU Level"
+
+
+def test_hud_cpu_level():
+    data = load(FIXTURES / "hud.json")
+    old = read_hud(data, version="2.2.0")
+    assert old.away.cpu_level is old.home.cpu_level is None
+    data["Away CPU Level"], data["Home CPU Level"] = 0, None
+    hud = read_hud(data, version="2.2.0")
+    assert hud.away.cpu_level is CPULevel.SPECIAL
+    assert hud.home.cpu_level is None
 
 
 # --- HUD files --------------------------------------------------------------------------------

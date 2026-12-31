@@ -22,6 +22,7 @@ from ._codes import (
     Bases,
     ChargeType,
     ContactType,
+    CPULevel,
     DeadBallReason,
     FielderAction,
     FielderBobble,
@@ -174,6 +175,9 @@ class Team:
 
     side: Side
     player: str
+    cpu_level: CPULevel | None = None
+    """How hard the CPU plays, if it plays this team (from Rio 2.3.2). ``None`` for a
+    person, and for any team in an older file, which didn't record it."""
     score: int
     roster: tuple[RosterSpot, ...]
     """The nine spots; ``roster[i].index == i``."""

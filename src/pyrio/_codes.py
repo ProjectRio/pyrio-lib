@@ -19,6 +19,7 @@ from ._names import NameIndex, nicknames
 __all__ = [
     "AtBatResult",
     "Bases",
+    "CPULevel",
     "ChargeType",
     "ContactType",
     "DeadBallReason",
@@ -99,6 +100,15 @@ class Side(Enum):
 
     def __str__(self) -> str:
         return self.value
+
+
+class CPULevel(CodeEnum):
+    """How hard the CPU plays (``cCPULevel``). Ids run from hardest to easiest."""
+
+    SPECIAL = 0, "Special"
+    STRONG = 1, "Strong"
+    NORMAL = 2, "Normal"
+    WEAK = 3, "Weak"
 
 
 class Hand(CodeEnum):

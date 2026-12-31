@@ -28,6 +28,7 @@ from pyrio import (
     ChargeType,
     CodeEnum,
     ContactType,
+    CPULevel,
     DeadBallReason,
     FielderAction,
     FielderBobble,
@@ -55,6 +56,7 @@ from pyrio import (
 CANON_TO_ENUM: dict[str, type[CodeEnum]] = {
     "cCharIdToCharName": Character,
     "cStadiumIdToStadiumName": Stadium,
+    "cCPULevel": CPULevel,
     "cLogoIdToTeamName": TeamName,
     "cTypeOfContactToHR": ContactType,
     "cHandToHR": Hand,
@@ -102,7 +104,7 @@ CPP_REL = "Source/Core/Core/MSB_StatTracker.cpp"
 # checkout's working tree, so the comparison cannot depend on whatever someone
 # happens to have modified or staged in another repository. Override with
 # PYRIO_PROJECTRIO_REF. A tag, because release branches are deleted.
-DEFAULT_REF = "refs/tags/2.3.0"
+DEFAULT_REF = "refs/tags/2.3.2"
 
 
 def _find_repo():
