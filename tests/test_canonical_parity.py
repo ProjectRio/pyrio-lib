@@ -101,8 +101,8 @@ CPP_REL = "Source/Core/Core/MSB_StatTracker.cpp"
 # The Project Rio release pyrio tracks. Read from this ref rather than the
 # checkout's working tree, so the comparison cannot depend on whatever someone
 # happens to have modified or staged in another repository. Override with
-# PYRIO_PROJECTRIO_REF.
-DEFAULT_REF = "origin/2.3.0_release"
+# PYRIO_PROJECTRIO_REF. A tag, because release branches are deleted.
+DEFAULT_REF = "refs/tags/2.3.0"
 
 
 def _find_repo():
