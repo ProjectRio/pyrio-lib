@@ -6,6 +6,8 @@ The columns come straight from the game, through the decomp (mssb-dtk):
       Vertical Range Front/Back, Bat Offset X/Z, Box Move Speed. Also checked
       against the columns pyrio already had from the same struct (Horizontal
       Range Near/Far, Pitching Height, Trimmed Bat).
+      Contact Height is Pitching Height scaled by charSizeMultipliers, as
+      batter.c does.
   hitByPitchHitboxes[0x60]  character_constants.c, indexed by
   characterStaticIndexes    main.dol 0x800E8558 (.requirementRow, see pitcher.c's
                             hit-by-pitch check)
@@ -116,6 +118,7 @@ def extract(dtk: pathlib.Path) -> dict[int, dict[str, str]]:
             "Hit By Pitch Plate Side": str(int(inside)),
             "Hit By Pitch Far Side": str(int(outside)),
             "Dive Range": shortest(dive),
+            "Contact Height": shortest(f32(pitching * sizes[2 * char])),
         }
     return columns
 

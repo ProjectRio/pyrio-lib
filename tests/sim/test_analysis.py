@@ -7,6 +7,8 @@ import math
 import pathlib
 from dataclasses import replace
 
+import pytest
+
 import pyrio
 from pyrio import (
     AtBatResult,
@@ -158,6 +160,18 @@ def test_simulate_contacts_reproduces_the_recorded_contact():
         assert contact is not None
         exact += r.hit.contact_type is contact.type
     assert exact / len(records) >= 0.9
+
+
+def test_simulate_contacts_reaches_the_recorded_height():
+    # The flight starts at the batter's contact height, so a wrong one shifts it all.
+    records = [
+        r
+        for r in simulate_contacts(pyrio.read_game(GAME_FILE))
+        if r.contact.max_height >= 3  # the file's height is off for balls hit into the ground
+    ]
+    assert len(records) > 50
+    for r in records:
+        assert r.hit.max_height == pytest.approx(r.contact.max_height, abs=0.01), r.event_number
 
 
 def test_simulate_contacts_is_empty_for_files_without_rng():

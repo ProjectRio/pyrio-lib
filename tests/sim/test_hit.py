@@ -62,7 +62,7 @@ def test_a_centred_charge_swing_is_perfect():
     hit = simulate_hit(BASE)
     assert hit.contact_type is ContactType.PERFECT
     assert hit.contact_absolute == 100.0
-    assert hit.trajectory[0] == (0.0, Character.MARIO.attributes.pitching_height, 0.0)
+    assert hit.trajectory[0] == (0.0, Character.MARIO.attributes.contact_height, 0.0)
     assert hit.landing_location == hit.trajectory[-1]
     assert hit.hang_frames == len(hit.trajectory)
     x, _, z = hit.landing_location
