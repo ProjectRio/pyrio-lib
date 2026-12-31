@@ -26,6 +26,7 @@ from ._codes import (
     Bases,
     ChargeType,
     ContactType,
+    CPULevel,
     DeadBallReason,
     FielderAction,
     FielderBobble,
@@ -379,12 +380,14 @@ def read_game(source: Source) -> Game:
     away = Team(
         side=Side.AWAY,
         player=root.text("Away Player"),
+        cpu_level=_cpu_level(root, "Away CPU Level"),
         score=root.integer("Away Score"),
         roster=away_roster,
     )
     home = Team(
         side=Side.HOME,
         player=root.text("Home Player"),
+        cpu_level=_cpu_level(root, "Home CPU Level"),
         score=root.integer("Home Score"),
         roster=home_roster,
     )
@@ -454,6 +457,13 @@ def _tag_set_id(root: _Node) -> int | None:
         return None
     tag_set_id = root.integer("TagSetID")
     return None if tag_set_id < 0 else tag_set_id
+
+
+def _cpu_level(root: _Node, key: str) -> CPULevel | None:
+    # Absent before 2.3.2; null for a team a person plays.
+    if not root.has(key) or root.value(key) is None:
+        return None
+    return root.coded(key, CPULevel)
 
 
 def _result(
@@ -945,12 +955,14 @@ def read_hud(source: Source, *, version: Version | str | None = None) -> HUDSnap
     away = Team(
         side=Side.AWAY,
         player=root.text("Away Player"),
+        cpu_level=_cpu_level(root, "Away CPU Level"),
         score=root.integer("Away Score") + away_runs,
         roster=away_roster,
     )
     home = Team(
         side=Side.HOME,
         player=root.text("Home Player"),
+        cpu_level=_cpu_level(root, "Home CPU Level"),
         score=root.integer("Home Score") + home_runs,
         roster=home_roster,
     )

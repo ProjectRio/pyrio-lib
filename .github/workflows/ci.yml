@@ -84,7 +84,7 @@ jobs:
         with:
           repository: ProjectRio/ProjectRio
           # A release tag: release branches are deleted. Same as DEFAULT_REF in the test.
-          ref: refs/tags/2.3.0
+          ref: refs/tags/2.3.2
           path: ProjectRio
           filter: blob:none
           sparse-checkout: |
