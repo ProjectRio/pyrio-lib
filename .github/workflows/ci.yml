@@ -83,7 +83,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: ProjectRio/ProjectRio
-          ref: 2.3.0_release
+          # A release tag: release branches are deleted. Same as DEFAULT_REF in the test.
+          ref: refs/tags/2.3.0
           path: ProjectRio
           filter: blob:none
           sparse-checkout: |
